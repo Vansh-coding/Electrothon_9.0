@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import * as THREE from "three";
 import { norwester, orewa } from "@/app/fonts";
 import { assetPath } from "@/lib/assetPath";
 import styles from "./OrganizersCarousel.module.css";
@@ -157,336 +156,92 @@ function buildPetals() {
 
 const PETALS = buildPetals();
 
-const VERTEX_SHADER = `
-  uniform float uSlotOffset;
-  uniform float uPitch;
-  uniform float uDist0;
-  uniform float uActiveLift;
-  varying vec2 vUv;
-  varying float vCenterDist;
+function OrganizerCard({ member }) {
+  const imgSrc = member.image.startsWith("/")
+    ? encodeURI(assetPath(member.image))
+    : member.image;
+  const fx = Math.round((member.focusX ?? 0.5) * 100);
+  const fy = Math.round((member.focusY ?? 0.22) * 100);
+  const zoom = member.zoom ?? 1.0;
 
-  void main() {
-    vUv = uv;
-    float u = uSlotOffset + position.x / uPitch;
-    float u2 = u * u;
-
-    // Convex curved panoramic horizon matching the reference video (edge-to-edge desktop & ultrawide)
-    float dzScale = 1.0 + (0.24 * u2) / (1.0 + 0.10 * u2);
-    float zWorld = -uDist0 * (dzScale - 1.0) + uActiveLift * exp(-u2 * 4.5);
-    float xWorld = u * uPitch * (1.0 + 0.095 * u2 / (1.0 + 0.065 * u2));
-
-    vCenterDist = abs(uSlotOffset);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(xWorld, position.y, zWorld, 1.0);
-  }
-`;
-
-const FRAGMENT_SHADER = `
-  uniform sampler2D uMap;
-  uniform vec2 uCardSize;
-  uniform float uRadius;
-  varying vec2 vUv;
-  varying float vCenterDist;
-
-  void main() {
-    vec4 tex = texture2D(uMap, vUv);
-
-    // Borderless SDF rounded corners (zero golden or decorative border)
-    vec2 p = (vUv - 0.5) * uCardSize;
-    vec2 halfBox = uCardSize * 0.5 - vec2(uRadius);
-    vec2 q = abs(p) - halfBox;
-    float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
-    float cornerMask = 1.0 - smoothstep(-0.008, 0.008, dist);
-
-    float fogFactor = smoothstep(1.00, 5.00, vCenterDist);
-    vec3 fogColor = vec3(0.56, 0.42, 0.51);
-    vec3 blendedRgb = mix(tex.rgb, fogColor, fogFactor * 0.24);
-    float alpha = cornerMask * smoothstep(5.75, 4.95, vCenterDist);
-
-    if (alpha < 0.004) discard;
-    gl_FragColor = vec4(blendedRgb, alpha);
-  }
-`;
-
-function wrapSigned(delta, total) {
-  return (((delta % total) + total + total / 2) % total) - total / 2;
-}
-
-/**
- * Renders a borderless nocturnal-blended organizer card onto a CanvasTexture.
- * Displays ONLY the ORGANIZER tag and OREWA Name at the bottom with a vermilion ink accent.
- */
-function createOrganizerCardTexture(member, imageEl, orewaFamily, maxAnisotropy = 4) {
-  const w = 384;
-  const h = 648;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const g = canvas.getContext("2d");
-
-  const baseGrad = g.createLinearGradient(0, 0, 0, h);
-  baseGrad.addColorStop(0, "#31294f");
-  baseGrad.addColorStop(0.55, "#4c3863");
-  baseGrad.addColorStop(1, "#211a36");
-  g.fillStyle = baseGrad;
-  g.fillRect(0, 0, w, h);
-
-  if (imageEl && imageEl.naturalWidth > 0) {
-    const zoom = member.zoom ?? 1.0;
-    const fx = member.focusX ?? 0.5;
-    const fy = member.focusY ?? 0.22;
-    const scale = Math.max(w / imageEl.width, h / imageEl.height) * zoom;
-    const sw = w / scale;
-    const sh = h / scale;
-    const sx = Math.max(0, Math.min(imageEl.width - sw, (imageEl.width - sw) * fx));
-    const sy = Math.max(0, Math.min(imageEl.height - sh, (imageEl.height - sh) * fy));
-    g.drawImage(imageEl, sx, sy, sw, sh, 0, 0, w, h);
-  }
-
-  // Feather-light translucent bottom scrim strictly behind the pill and name (zero heavy dark block)
-  const scrim = g.createLinearGradient(0, h * 0.79, 0, h);
-  scrim.addColorStop(0, "rgba(36, 22, 30, 0)");
-  scrim.addColorStop(0.55, "rgba(36, 22, 30, 0.22)");
-  scrim.addColorStop(1, "rgba(26, 18, 22, 0.44)");
-  g.fillStyle = scrim;
-  g.fillRect(0, h * 0.79, w, h * 0.21);
-
-  const warmGlow = g.createRadialGradient(w * 0.22, h * 0.96, 4, w * 0.22, h * 0.96, w * 0.58);
-  warmGlow.addColorStop(0, "rgba(224, 126, 146, 0.14)");
-  warmGlow.addColorStop(0.6, "rgba(176, 54, 72, 0.06)");
-  warmGlow.addColorStop(1, "rgba(38, 24, 32, 0)");
-  g.fillStyle = warmGlow;
-  g.fillRect(0, h * 0.74, w, h * 0.26);
-
-  // ---- Bottom content ONLY: Vermilion Accent Bar + ORGANIZER tag + OREWA Name ----
-  const barX = 22;
-  const padX = 34;
-  const tagText = (member.tag || "ORGANIZER").toUpperCase();
-  const displayName = member.name.toUpperCase();
-
-  let fontSize = 28;
-  const setNameFont = (sz) => {
-    g.font = `400 ${sz}px ${orewaFamily}`;
-  };
-  setNameFont(fontSize);
-
-  const words = displayName.split(" ");
-  let lines = [displayName];
-  if (g.measureText(displayName).width > w - padX - 22 && words.length > 1) {
-    const mid = Math.ceil(words.length / 2);
-    lines = [words.slice(0, mid).join(" "), words.slice(mid).join(" ")];
-  }
-  while (lines.some((ln) => g.measureText(ln).width > w - padX - 22) && fontSize > 19) {
-    fontSize -= 2;
-    setNameFont(fontSize);
-  }
-
-  const lineHeight = fontSize + 5;
-  const bottomPad = 24;
-  const nameBottomY = h - bottomPad;
-  const nameTopY = nameBottomY - (lines.length - 1) * lineHeight;
-
-  g.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-  const tagW = g.measureText(tagText).width + 18;
-  const tagH = 21;
-  const tagX = padX;
-  const tagY = nameTopY - fontSize - 7 - tagH;
-
-  // Vertical sakura-berry accent bar aligned with bokeh backdrop
-  const barGrad = g.createLinearGradient(0, tagY, 0, nameBottomY + 4);
-  barGrad.addColorStop(0, "#e07e92");
-  barGrad.addColorStop(1, "#9e3042");
-  g.fillStyle = barGrad;
-  g.beginPath();
-  g.roundRect(barX, tagY + 1, 3.5, nameBottomY - tagY + 2, 2);
-  g.fill();
-
-  g.fillStyle = "rgba(176, 54, 72, 0.94)";
-  g.beginPath();
-  g.roundRect(tagX, tagY, tagW, tagH, 999);
-  g.fill();
-
-  g.fillStyle = "#fdf5f4";
-  g.textAlign = "left";
-  g.textBaseline = "middle";
-  g.fillText(tagText, tagX + 9, tagY + tagH / 2 + 0.5);
-
-  g.fillStyle = "#fdf5f4";
-  setNameFont(fontSize);
-  g.textBaseline = "alphabetic";
-  g.shadowColor = "rgba(22, 14, 18, 0.65)";
-  g.shadowBlur = 8;
-  lines.forEach((line, idx) => {
-    g.fillText(line, padX, nameTopY + idx * lineHeight);
-  });
-
-  const tex = new THREE.CanvasTexture(canvas);
-  // Keep raw sRGB bytes (ShaderMaterial skips colorspace_fragment, so SRGBColorSpace double-darkens shadows)
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.anisotropy = maxAnisotropy;
-  tex.needsUpdate = true;
-  return tex;
+  return (
+    <article className={styles.card}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- uses per-member focal crop */}
+      <img
+        src={imgSrc}
+        alt={member.name}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        className={styles.cardImage}
+        onError={(e) => {
+          e.currentTarget.style.display = "none";
+        }}
+        style={{
+          objectPosition: `${fx}% ${fy}%`,
+          transform: zoom !== 1 ? `scale(${zoom})` : undefined,
+          transformOrigin: `${fx}% ${fy}%`,
+        }}
+      />
+      <div className={styles.cardScrim} aria-hidden="true" />
+      <div className={styles.cardGlow} aria-hidden="true" />
+      <div className={styles.cardMeta}>
+        <span className={styles.cardAccentBar} aria-hidden="true" />
+        <div className={styles.cardText}>
+          <span className={styles.cardTag}>{member.tag || "ORGANIZER"}</span>
+          <h3 className={styles.cardName}>{member.name}</h3>
+        </div>
+      </div>
+    </article>
+  );
 }
 
 function CarouselRow({ members, label, ariaLabel, driftSpeed = 0.36 }) {
   const viewportRef = useRef(null);
-  const canvasRef = useRef(null);
+  const trackRef = useRef(null);
 
   useEffect(() => {
     const viewport = viewportRef.current;
-    const canvas = canvasRef.current;
-    if (!viewport || !canvas || !members.length) return undefined;
+    const track = trackRef.current;
+    if (!viewport || !track || !members.length) return undefined;
 
     let disposed = false;
     let rafId = 0;
-
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-    const DIST0 = 3.0;
-    const FOV = 45;
-    const TAN_HALF_FOV = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-
-    let renderer;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        canvas,
-        antialias: true,
-        alpha: true,
-        powerPreference: "high-performance",
-      });
-    } catch {
-      return undefined;
-    }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 30);
-    camera.position.set(0, 0, DIST0);
-
-    let cardH = 1.98;
-    let cardW = 1.12;
-    let pitch = 1.18;
-    let geometry = new THREE.PlaneGeometry(cardW, cardH, 28, 6);
-
-    const orewaFamily =
-      getComputedStyle(viewport).getPropertyValue("--font-orewa").trim() ||
-      '"Orewa", system-ui, sans-serif';
-
-    const loadedImgs = new Array(members.length).fill(null);
-    const cards = members.map((member) => {
-      const tex = createOrganizerCardTexture(member, null, orewaFamily, maxAniso);
-      const uniforms = {
-        uMap: { value: tex },
-        uSlotOffset: { value: 0 },
-        uPitch: { value: pitch },
-        uDist0: { value: DIST0 },
-        uActiveLift: { value: 0 },
-        uCardSize: { value: new THREE.Vector2(cardW, cardH) },
-        uRadius: { value: cardW * 0.055 },
-      };
-      const material = new THREE.ShaderMaterial({
-        uniforms,
-        vertexShader: VERTEX_SHADER,
-        fragmentShader: FRAGMENT_SHADER,
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.frustumCulled = false;
-      scene.add(mesh);
-      return { member, tex, uniforms, material, mesh };
-    });
-
-    const redrawCard = (idx) => {
-      if (disposed) return;
-      const nextTex = createOrganizerCardTexture(
-        members[idx],
-        loadedImgs[idx],
-        orewaFamily,
-        maxAniso
-      );
-      cards[idx].tex.dispose();
-      cards[idx].tex = nextTex;
-      cards[idx].uniforms.uMap.value = nextTex;
-    };
-
-    Promise.all([
-      document.fonts?.load?.(`400 28px ${orewaFamily}`) ?? Promise.resolve(),
-      document.fonts?.ready ?? Promise.resolve(),
-    ]).then(() => {
-      if (disposed) return;
-      for (let i = 0; i < cards.length; i++) redrawCard(i);
-    });
-
-    members.forEach((member, idx) => {
-      const img = new Image();
-      img.decoding = "async";
-      img.onload = () => {
-        loadedImgs[idx] = img;
-        redrawCard(idx);
-      };
-      img.src = member.image.startsWith("/") ? encodeURI(assetPath(member.image)) : member.image;
-    });
-
-    const N = members.length;
-    let currentOffset = 0;
+    let loopWidth = 1;
+    let stepPx = 260;
+    let offsetPx = 0;
     let targetOffset = null;
-    let velocity = 0;
+    let velocityPx = 0;
     let isDragging = false;
     let isHovered = false;
-    let dragMoved = 0;
     let lastPointerX = 0;
     let lastPointerT = 0;
     let pauseUntil = 0;
-    let cardPixelW = 280;
 
-    function focusCard(index) {
-      const s = wrapSigned(index - currentOffset, N);
-      targetOffset = currentOffset + s;
-      velocity = 0;
-      pauseUntil = performance.now() + 2200;
-    }
+    const measure = () => {
+      const firstCard = track.firstElementChild;
+      const gap = parseFloat(getComputedStyle(track).columnGap || getComputedStyle(track).gap || "20") || 20;
+      const cardW = firstCard ? firstCard.getBoundingClientRect().width : 240;
+      stepPx = Math.max(160, cardW + gap);
+      loopWidth = Math.max(1, track.scrollWidth / 2);
+      offsetPx = ((offsetPx % loopWidth) + loopWidth) % loopWidth;
+    };
 
-    function stepBy(delta) {
-      const centered = ((Math.round(currentOffset) % N) + N) % N;
-      focusCard((centered + delta + N) % N);
-    }
-
-    function pickCardAtClient(clientX, clientY) {
-      const rect = canvas.getBoundingClientRect();
-      const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
-      const ndcY = 1 - ((clientY - rect.top) / rect.height) * 2;
-      const aspect = rect.width / Math.max(1, rect.height);
-      let bestIdx = -1;
-      let bestDist = Infinity;
-      for (let i = 0; i < N; i++) {
-        const s = wrapSigned(i - currentOffset, N);
-        if (Math.abs(s) > 5.6) continue;
-        const u2 = s * s;
-        const dz = DIST0 * (1.0 + (0.24 * u2) / (1.0 + 0.10 * u2));
-        const xW = s * pitch * (1.0 + (0.095 * u2) / (1.0 + 0.065 * u2));
-        const cardNdcX = xW / dz / (TAN_HALF_FOV * aspect);
-        const halfW = (cardW * 0.5) / dz / (TAN_HALF_FOV * aspect);
-        const halfH = (cardH * 0.5) / dz / TAN_HALF_FOV;
-        const dist = Math.abs(ndcX - cardNdcX);
-        if (dist <= halfW * 1.05 && Math.abs(ndcY) <= halfH * 1.04 && dist < bestDist) {
-          bestDist = dist;
-          bestIdx = i;
-        }
-      }
-      return bestIdx;
-    }
+    const ro = new ResizeObserver(measure);
+    ro.observe(viewport);
+    ro.observe(track);
+    measure();
 
     const onEnter = () => { isHovered = true; };
     const onLeave = () => { isHovered = false; };
     const onDown = (e) => {
       isDragging = true;
       targetOffset = null;
-      velocity = 0;
+      velocityPx = 0;
       lastPointerX = e.clientX;
       lastPointerT = performance.now();
-      dragMoved = 0;
       try {
         viewport.setPointerCapture(e.pointerId);
       } catch {}
@@ -496,22 +251,15 @@ function CarouselRow({ members, label, ariaLabel, driftSpeed = 0.36 }) {
       const now = performance.now();
       const dx = e.clientX - lastPointerX;
       const dt = Math.max(8, now - lastPointerT) / 1000;
-      const dCards = -dx / cardPixelW;
-      currentOffset += dCards;
-      velocity = dCards / dt;
-      dragMoved += Math.abs(dx);
+      offsetPx -= dx;
+      velocityPx = -dx / dt;
       lastPointerX = e.clientX;
       lastPointerT = now;
     };
-    const onUp = (e) => {
+    const onUp = () => {
       if (!isDragging) return;
       isDragging = false;
-      if (e.type !== "pointercancel" && dragMoved < 6) {
-        const hit = pickCardAtClient(e.clientX, e.clientY);
-        if (hit >= 0) {
-          focusCard(hit);
-        }
-      }
+      pauseUntil = performance.now() + 1800;
     };
     const onWheel = (e) => {
       const isHorizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey;
@@ -520,15 +268,20 @@ function CarouselRow({ members, label, ariaLabel, driftSpeed = 0.36 }) {
       if (Math.abs(delta) < 1) return;
       e.preventDefault();
       targetOffset = null;
-      velocity += delta * 0.0042;
+      velocityPx += delta * 2.2;
+      pauseUntil = performance.now() + 1800;
     };
     const onKeyDown = (e) => {
       if (e.key === "ArrowRight") {
         e.preventDefault();
-        stepBy(1);
+        targetOffset = (targetOffset ?? offsetPx) + stepPx;
+        velocityPx = 0;
+        pauseUntil = performance.now() + 2200;
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
-        stepBy(-1);
+        targetOffset = (targetOffset ?? offsetPx) - stepPx;
+        velocityPx = 0;
+        pauseUntil = performance.now() + 2200;
       }
     };
 
@@ -541,40 +294,7 @@ function CarouselRow({ members, label, ariaLabel, driftSpeed = 0.36 }) {
     viewport.addEventListener("wheel", onWheel, { passive: false });
     viewport.addEventListener("keydown", onKeyDown);
 
-    function resize() {
-      const w = Math.max(1, viewport.clientWidth);
-      const h = Math.max(1, viewport.clientHeight);
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-
-      const worldVisibleH = 2.0 * DIST0 * TAN_HALF_FOV;
-      const worldVisibleW = camera.aspect * worldVisibleH;
-      const widthShare =
-        camera.aspect < 0.78 ? 0.74 : camera.aspect < 1.15 ? 0.53 : 0.48;
-      const heightShare =
-        camera.aspect < 0.78 ? 0.89 : camera.aspect < 1.15 ? 0.87 : 0.89;
-      const maxCardW = Math.min(worldVisibleW * widthShare, worldVisibleH * heightShare * 0.6);
-      cardH = Math.min(worldVisibleH * heightShare, maxCardW / 0.585);
-      cardW = cardH * 0.59;
-      pitch = cardW / (camera.aspect < 0.85 ? 0.94 : 0.92);
-      cardPixelW = Math.max(120, w * (cardW / Math.max(0.01, worldVisibleW)));
-
-      const nextGeom = new THREE.PlaneGeometry(cardW, cardH, 28, 6);
-      cards.forEach((c) => {
-        c.mesh.geometry = nextGeom;
-        c.uniforms.uPitch.value = pitch;
-        c.uniforms.uCardSize.value.set(cardW, cardH);
-        c.uniforms.uRadius.value = cardW * 0.055;
-      });
-      geometry.dispose();
-      geometry = nextGeom;
-    }
-
-    const ro = new ResizeObserver(resize);
-    ro.observe(viewport);
-    resize();
-
+    const driftPxPerSec = driftSpeed * 115;
     let prevTime = performance.now();
     function tick(now) {
       if (disposed) return;
@@ -585,33 +305,34 @@ function CarouselRow({ members, label, ariaLabel, driftSpeed = 0.36 }) {
 
       if (!isDragging) {
         if (targetOffset !== null) {
-          const diff = targetOffset - currentOffset;
-          currentOffset += diff * Math.min(1, dt * 8.5);
-          if (Math.abs(diff) < 0.001) {
-            currentOffset = targetOffset;
+          const diff = targetOffset - offsetPx;
+          offsetPx += diff * Math.min(1, dt * 8.5);
+          if (Math.abs(diff) < 0.5) {
+            offsetPx = targetOffset;
             targetOffset = null;
           }
-        } else if (Math.abs(velocity) > 0.002) {
-          currentOffset += velocity * dt;
-          velocity *= Math.exp(-5.2 * dt);
+        } else if (Math.abs(velocityPx) > 1.5) {
+          offsetPx += velocityPx * dt;
+          velocityPx *= Math.exp(-5.2 * dt);
         } else {
-          velocity = 0;
+          velocityPx = 0;
           if (!motionQuery.matches && !isHovered && now >= pauseUntil) {
-            currentOffset += driftSpeed * dt;
+            offsetPx += driftPxPerSec * dt;
           }
         }
       }
 
-      cards.forEach((c, i) => {
-        const s = wrapSigned(i - currentOffset, N);
-        const absS = Math.abs(s);
-        c.mesh.visible = absS <= 5.8;
-        c.mesh.renderOrder = Math.round((10 - absS) * 10);
-        c.uniforms.uSlotOffset.value = s;
-        c.uniforms.uActiveLift.value = absS < 0.35 ? 0.055 * (1 - absS / 0.35) : 0;
-      });
+      if (loopWidth > 1) {
+        offsetPx = ((offsetPx % loopWidth) + loopWidth) % loopWidth;
+        if (targetOffset !== null) {
+          const wrappedDiff = offsetPx - (((targetOffset % loopWidth) + loopWidth) % loopWidth);
+          if (Math.abs(wrappedDiff) > loopWidth * 0.5) {
+            targetOffset = ((targetOffset % loopWidth) + loopWidth) % loopWidth;
+          }
+        }
+      }
 
-      renderer.render(scene, camera);
+      track.style.transform = `translate3d(${(-offsetPx).toFixed(2)}px, 0, 0)`;
     }
 
     rafId = window.requestAnimationFrame(tick);
@@ -628,12 +349,6 @@ function CarouselRow({ members, label, ariaLabel, driftSpeed = 0.36 }) {
       viewport.removeEventListener("pointercancel", onUp);
       viewport.removeEventListener("wheel", onWheel);
       viewport.removeEventListener("keydown", onKeyDown);
-      geometry.dispose();
-      cards.forEach((c) => {
-        c.tex.dispose();
-        c.material.dispose();
-      });
-      renderer.dispose();
     };
   }, [members, driftSpeed]);
 
@@ -650,7 +365,16 @@ function CarouselRow({ members, label, ariaLabel, driftSpeed = 0.36 }) {
         aria-roledescription="carousel"
         aria-label={ariaLabel}
       >
-        <canvas ref={canvasRef} className={styles.canvas} />
+        <div ref={trackRef} className={styles.sliderTrack}>
+          {members.map((member) => (
+            <OrganizerCard key={member.name} member={member} />
+          ))}
+          <div className={styles.cloneGroup} aria-hidden="true">
+            {members.map((member) => (
+              <OrganizerCard key={`${member.name}-clone`} member={member} />
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -2,8 +2,8 @@
 // THE TORII JOURNEY — CENTRALIZED GALLERY DATA
 // ============================================================================
 // HOW TO ADD YOUR REAL EVENT PHOTOGRAPHS:
-// Place your 18 photographs inside `public/images/gallery/` named sequentially:
-//   event-01.jpg, event-02.jpg, event-03.jpg ... event-18.jpg
+// Place your 17 photographs inside `public/images/gallery/` named sequentially:
+//   event-01.jpg, event-02.jpg, event-03.jpg ... event-17.jpg
 // Overwrite those files directly without editing any React or animation code.
 // ============================================================================
 
@@ -35,15 +35,14 @@ const RAW_MEMORIES = [
   { id: "event-13", src: "/images/gallery/event-13.jpg", aspectRatio: "1280 / 651", size: "large", title: "Tech Expo", caption: "Live hardware and software demos at the expo." },
   { id: "event-14", src: "/images/gallery/event-14.jpg", aspectRatio: "1280 / 724", size: "medium", title: "Squad Portrait", caption: "Team smiles after submitting the final build." },
   { id: "event-15", src: "/images/gallery/event-15.jpg", aspectRatio: "856 / 792", size: "medium", title: "Stage Spotlight", caption: "Performers beneath the auditorium lights." },
-  { id: "event-16", src: "/images/gallery/event-16.jpg", aspectRatio: "1280 / 1049", size: "small", title: "Whiteboard Session", caption: "Mapping out ideas across every wall." },
-  { id: "event-17", src: "/images/gallery/event-17.jpg", aspectRatio: "1280 / 959", size: "large", title: "Demo Booth", caption: "Judges evaluating working prototypes." },
-  { id: "event-18", src: "/images/gallery/event-18.jpg", aspectRatio: "1280 / 921", size: "medium", title: "3 AM Coffee", caption: "Late-night chai and quiet determination." },
+  { id: "event-16", src: "/images/gallery/event-16.jpg", aspectRatio: "1280 / 1049", size: "finale", title: "Whiteboard Session", caption: "Mapping out ideas across every wall." },
+  { id: "event-17", src: "/images/gallery/event-17.jpg", aspectRatio: "1280 / 959", size: "finale", title: "Demo Booth", caption: "Judges evaluating working prototypes." },
 ];
 
-// Position 18 photos alternating left (-1) and right (+1) between the 6 Torii gates
+// Position 17 photos alternating left (-1) and right (+1) between the Torii gates
 export const GALLERY_PHOTOS = RAW_MEMORIES.map((item, idx) => {
   const side = idx % 2 === 0 ? -1 : 1;
-  const z = -520 - idx * 320;
+  const z = -520 - idx * 290;
   const yOffset = ((idx % 3) - 1) * 32;
   const tilt = side * -(5 + (idx % 3) * 1.5);
 
@@ -58,7 +57,7 @@ export const GALLERY_PHOTOS = RAW_MEMORIES.map((item, idx) => {
   };
 });
 
-export const TORII_GATES = Array.from({ length: 8 }, (_, idx) => ({
+export const TORII_GATES = Array.from({ length: 7 }, (_, idx) => ({
   id: `torii-gate-${idx + 1}`,
   z: -110 - idx * 740,
   mobileVisible: idx % 2 === 0,

@@ -144,7 +144,7 @@ export default function EventsGallery() {
     let isMobile = width < 768;
     let isTablet = width >= 768 && width < 1024;
 
-    const TRAVEL_Z = 5330;
+    const TRAVEL_Z = 4980;
     const state = { progress: 0 };
     const targetMouse = { x: 0, y: 0 };
     const smoothMouse = { x: 0, y: 0 };
@@ -483,7 +483,7 @@ export default function EventsGallery() {
               </div>
             ))}
 
-            {/* 18 Clean Event Photographs Along Left & Right Sides */}
+            {/* 17 Clean Event Photographs Along Left & Right Sides */}
             {GALLERY_PHOTOS.map((photo, idx) => (
               <PhotoPanel
                 key={photo.id}

@@ -19,6 +19,10 @@
   width: clamp(345px, 33vw, 520px);
 }
 
+.size_finale {
+  width: clamp(540px, 50vw, 760px);
+}
+
 .panelButton {
   display: block;
   width: 100%;
@@ -91,6 +95,10 @@
 
   .size_small {
     width: clamp(215px, 60vw, 310px);
+  }
+
+  .size_finale {
+    width: clamp(290px, 78vw, 410px);
   }
 }
 
